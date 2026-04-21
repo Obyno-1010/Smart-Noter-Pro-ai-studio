@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Mic, Square, Loader2, Sparkles, Upload, Lightbulb, CheckCircle2 } from 'lucide-react';
+import { Mic, Square, Loader2, Sparkles, Upload, Lightbulb, CheckCircle2, Monitor, Headphones } from 'lucide-react';
 import { db, collection, addDoc, serverTimestamp } from '../lib/firebase';
 import { useAuth } from '../context/AuthContext';
 import { transcribeAudio, analyzeNote } from '../lib/gemini';
@@ -10,6 +10,7 @@ import { formatDuration } from '../lib/utils';
 export const Recorder: React.FC<{ onSuccess: (note: Note) => void }> = ({ onSuccess }) => {
   const { user } = useAuth();
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingMode, setRecordingMode] = useState<'mic' | 'screen'>('mic');
   const [duration, setDuration] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
   const [title, setTitle] = useState('');
@@ -20,16 +21,47 @@ export const Recorder: React.FC<{ onSuccess: (note: Note) => void }> = ({ onSucc
 
   const startRecording = async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let stream: MediaStream;
+      
+      if (recordingMode === 'screen') {
+        // Screen recording with system audio
+        stream = await navigator.mediaDevices.getDisplayMedia({
+          video: true,
+          audio: true
+        });
+        
+        // Ensure we only keep the audio tracks for the transcription engine
+        const audioTracks = stream.getAudioTracks();
+        if (audioTracks.length === 0) {
+          // If no system audio was shared, stop and alert
+          stream.getTracks().forEach(t => t.stop());
+          alert("System audio must be shared to record screen audio. Please try again and check 'Share system audio'.");
+          return;
+        }
+        
+        // Remove video tracks to save resources if needed, though MediaRecorder handles it
+        // but for pure audio transcription we just care about the mixed audio.
+      } else {
+        // Normal microphone recording
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("Microphone API not supported in this browser.");
+        }
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
+
       mediaRecorder.current = new MediaRecorder(stream);
       audioChunks.current = [];
 
       mediaRecorder.current.ondataavailable = (event) => {
-        audioChunks.current.push(event.data);
+        if (event.data.size > 0) {
+          audioChunks.current.push(event.data);
+        }
       };
 
       mediaRecorder.current.onstop = async () => {
         await processRecording();
+        // Stop all tracks to release hardware
+        stream.getTracks().forEach(track => track.stop());
       };
 
       mediaRecorder.current.start();
@@ -37,8 +69,19 @@ export const Recorder: React.FC<{ onSuccess: (note: Note) => void }> = ({ onSucc
       timerInterval.current = window.setInterval(() => {
         setDuration(prev => prev + 1000);
       }, 1000);
-    } catch (err) {
-      console.error("Error accessing microphone:", err);
+    } catch (err: any) {
+      console.error("Error starting recording:", err);
+      let errorMessage = "Could not start recording. ";
+      
+      if (err.name === 'NotAllowedError') {
+        errorMessage += "Permission was denied. Please allow access to your " + (recordingMode === 'mic' ? 'microphone.' : 'screen.');
+      } else if (err.name === 'NotFoundError') {
+        errorMessage += "No " + (recordingMode === 'mic' ? 'microphone' : 'screen source') + " was found.";
+      } else {
+        errorMessage += err.message || "Please check your browser settings.";
+      }
+      
+      alert(errorMessage);
     }
   };
 
@@ -97,6 +140,34 @@ export const Recorder: React.FC<{ onSuccess: (note: Note) => void }> = ({ onSucc
     <div className="max-w-2xl mx-auto py-10">
       <div className="bg-surface rounded-2xl border border-border-theme shadow-lg overflow-hidden">
         <div className="p-12 flex flex-col items-center">
+          {/* Mode Selection */}
+          <div className="flex gap-2 mb-10 p-1 bg-bg-main rounded-xl border border-border-theme">
+            <button
+              onClick={() => setRecordingMode('mic')}
+              disabled={isRecording}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                recordingMode === 'mic' 
+                  ? 'bg-surface text-accent-theme shadow-sm border border-border-theme' 
+                  : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <Mic className="w-3.5 h-3.5" />
+              Microphone
+            </button>
+            <button
+              onClick={() => setRecordingMode('screen')}
+              disabled={isRecording}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
+                recordingMode === 'screen' 
+                  ? 'bg-surface text-accent-theme shadow-sm border border-border-theme' 
+                  : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              <Monitor className="w-3.5 h-3.5" />
+              Screen Audio
+            </button>
+          </div>
+
           <motion.div
             animate={isRecording ? { scale: [1, 1.05, 1], opacity: [1, 0.7, 1] } : {}}
             transition={{ repeat: Infinity, duration: 1.5 }}
@@ -106,12 +177,14 @@ export const Recorder: React.FC<{ onSuccess: (note: Note) => void }> = ({ onSucc
                 : 'bg-accent-soft text-accent-theme shadow-accent-theme/10'
             }`}
           >
-            {isRecording ? <Square className="text-white w-10 h-10" /> : <Mic className="w-10 h-10" />}
+            {isRecording ? <Square className="text-white w-10 h-10" /> : (
+              recordingMode === 'mic' ? <Mic className="w-10 h-10" /> : <Monitor className="w-10 h-10" />
+            )}
           </motion.div>
 
           <h3 className="text-5xl font-bold tracking-tighter mb-2 font-mono">{formatDuration(duration)}</h3>
           <p className="text-text-secondary text-xs uppercase tracking-widest font-bold mb-12">
-            {isRecording ? 'Transcription Engine Active' : 'Ready to analyze audio'}
+            {isRecording ? `Transcription Engine Active (${recordingMode === 'mic' ? 'Mic' : 'System'})` : 'Ready to analyze audio'}
           </p>
 
           <div className="w-full space-y-4 mb-10">

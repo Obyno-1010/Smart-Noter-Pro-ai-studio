@@ -2,7 +2,8 @@
   "name": "Smart Noter Pro",
   "description": "Professional AI-powered note-taking platform with real-time transcription, speaker detection, and comprehensive AI analysis.",
   "requestFramePermissions": [
-    "microphone"
+    "microphone",
+    "display-capture"
   ],
   "majorCapabilities": []
 }

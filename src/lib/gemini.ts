@@ -14,7 +14,7 @@ export async function transcribeAudio(audioBase64: string, mimeType: string) {
       contents: [
         {
           parts: [
-            { text: "Transcribe this audio. Detect multiple speakers and label them as 'Speaker 1', 'Speaker 2', etc. Return a JSON array of objects with 'speaker', 'text', and 'timestamp' (in seconds) keys. Only return the JSON." },
+            { text: "Transcribe this audio with high accuracy for Nigerian accents (including Nigerian English, Pidgin, and local cultural context). Detect multiple speakers and label them as 'Speaker 1', 'Speaker 2', etc. Return a JSON array of objects with 'speaker', 'text', and 'timestamp' (in seconds) keys. Ensure slang and local nuances are captured correctly. Only return the JSON." },
             { inlineData: { data: audioBase64, mimeType } }
           ]
         }

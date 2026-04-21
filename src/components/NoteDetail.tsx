@@ -13,7 +13,9 @@ import {
   Clock,
   Sparkles,
   FileText,
-  FileDown
+  FileDown,
+  Search,
+  X
 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { Note, ChatMessage, TranscriptEntry } from '../types';
@@ -27,6 +29,7 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY as string });
 export const NoteDetail: React.FC<{ note: Note; onBack: () => void }> = ({ note, onBack }) => {
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -208,20 +211,61 @@ export const NoteDetail: React.FC<{ note: Note; onBack: () => void }> = ({ note,
             </div>
 
             <div className="bg-surface rounded-xl border border-border-theme shadow-sm overflow-hidden">
-              <div className="px-6 py-4 border-b border-border-theme flex items-center justify-between">
-                <h3 className="font-bold text-sm uppercase tracking-widest text-text-secondary leading-none">Full Transcript</h3>
-                <span className="text-[10px] font-bold text-text-secondary bg-bg-main px-2 py-1 rounded">Real-time Audio Log</span>
+              <div className="px-6 py-4 border-b border-border-theme flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <h3 className="font-bold text-sm uppercase tracking-widest text-text-secondary leading-none">Full Transcript</h3>
+                  <span className="text-[10px] font-bold text-text-secondary bg-bg-main px-2 py-1 rounded">Real-time Audio Log</span>
+                </div>
+                
+                <div className="relative group max-w-xs w-full">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary group-focus-within:text-accent-theme transition-colors" />
+                  <input
+                    type="text"
+                    placeholder="Search transcript..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full pl-9 pr-8 py-2 bg-bg-main border border-border-theme rounded-lg text-xs outline-none focus:ring-2 focus:ring-accent-theme/10 focus:border-accent-theme transition-all"
+                  />
+                  {searchTerm && (
+                    <button 
+                      onClick={() => setSearchTerm('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 hover:bg-border-theme rounded-full transition-colors"
+                    >
+                      <X className="w-3 h-3 text-text-secondary" />
+                    </button>
+                  )}
+                </div>
               </div>
               <div className="p-6 space-y-6">
-                {note.transcript.map((entry, i) => (
-                  <div key={i} className="group">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className="text-[10px] font-black uppercase text-accent-theme tracking-wider">{entry.speaker}</span>
-                      <span className="text-[10px] text-text-secondary font-medium px-1.5 py-0.5 bg-bg-main rounded">{Math.floor(entry.timestamp / 60)}:{(entry.timestamp % 60).toString().padStart(2, '0')}</span>
+                {note.transcript.map((entry, i) => {
+                  const isMatch = searchTerm && entry.text.toLowerCase().includes(searchTerm.toLowerCase());
+                  
+                  // Simple highlighting logic
+                  const highlightText = (text: string, highlight: string) => {
+                    if (!highlight.trim()) return text;
+                    const regex = new RegExp(`(${highlight})`, 'gi');
+                    const parts = text.split(regex);
+                    return parts.map((part, index) => 
+                      part.toLowerCase() === highlight.toLowerCase() ? (
+                        <mark key={index} className="bg-amber-200 text-amber-900 px-0.5 rounded-sm font-medium">
+                          {part}
+                        </mark>
+                      ) : part
+                    );
+                  };
+
+                  return (
+                    <div key={i} className={`group ${isMatch ? 'bg-amber-50/50 -mx-6 px-6 py-4 transition-colors' : ''}`}>
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span className="text-[10px] font-black uppercase text-accent-theme tracking-wider">{entry.speaker}</span>
+                        <span className="text-[10px] text-text-secondary font-medium px-1.5 py-0.5 bg-bg-main rounded">{Math.floor(entry.timestamp / 60)}:{(entry.timestamp % 60).toString().padStart(2, '0')}</span>
+                      </div>
+                      <p className="text-text-primary text-[13px] leading-relaxed group-hover:text-black transition-colors">
+                        {highlightText(entry.text, searchTerm)}
+                      </p>
                     </div>
-                    <p className="text-text-primary text-[13px] leading-relaxed group-hover:text-black transition-colors">{entry.text}</p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
